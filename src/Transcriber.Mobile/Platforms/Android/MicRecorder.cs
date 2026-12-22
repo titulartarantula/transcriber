@@ -1,5 +1,6 @@
 using Android.Content;
 using Android.Media;
+using Transcriber.Core.Audio;
 using Encoding = Android.Media.Encoding;
 
 namespace Transcriber.Mobile;
@@ -13,8 +14,13 @@ public sealed class MicRecorder
 {
     public const int SampleRate = 16000;
 
+    /// <summary>How long the input must deliver nothing at all before StartAsync's signalChanged callback hears about it.</summary>
+    public static readonly TimeSpan NoSignalLimit = TimeSpan.FromSeconds(15);
+
     private readonly AudioManager _audio = (AudioManager)Platform.AppContext.GetSystemService(Context.AudioService)!;
     private readonly string _path;
+    private readonly NoSignalWatch _watch = new(SampleRate, NoSignalLimit);
+    private readonly Action<SignalChange>? _signalChanged;
     private AudioRecord? _record;
     private AdtsAacWriter? _writer;
     private Thread? _thread;
@@ -25,7 +31,7 @@ public sealed class MicRecorder
     private bool _routedSco;
     private Mode _previousMode;
 
-    private MicRecorder(string path) => _path = path;
+    private MicRecorder(string path, Action<SignalChange>? signalChanged) => (_path, _signalChanged) = (path, signalChanged);
 
     public string FilePath => _path;
 
@@ -34,9 +40,14 @@ public sealed class MicRecorder
     /// <summary>Set if the input failed mid-recording (headset disconnected, mic taken by a call, ...).</summary>
     public Exception? Error { get; private set; }
 
-    public static async Task<MicRecorder> StartAsync(MicOption mic, string path)
+    /// <param name="signalChanged">
+    /// Called on the recording thread with <see cref="SignalChange.Lost"/> when the input has delivered nothing
+    /// for <see cref="NoSignalLimit"/>, and <see cref="SignalChange.Restored"/> when sound comes back.
+    /// Recording carries on either way.
+    /// </param>
+    public static async Task<MicRecorder> StartAsync(MicOption mic, string path, Action<SignalChange>? signalChanged = null)
     {
-        var recorder = new MicRecorder(path);
+        var recorder = new MicRecorder(path, signalChanged);
         try
         {
             if (mic.Kind == MicKind.Bluetooth) await recorder.RouteBluetoothAsync(mic);
@@ -119,6 +130,12 @@ public sealed class MicRecorder
                 int peak = 0;
                 for (int i = 0; i < n; i++) peak = Math.Max(peak, Math.Abs((int)samples[i]));
                 _peak = Math.Max(_peak, peak / 32768f);
+
+                if (_watch.Add(peak, n) is var change and not SignalChange.None)
+                {
+                    try { _signalChanged?.Invoke(change); }
+                    catch (Exception) { } // a warning must never stop the recording
+                }
 
                 long total = Interlocked.Add(ref _frames, n);
                 // Get it onto storage regularly, so a crash loses at most the last few seconds.

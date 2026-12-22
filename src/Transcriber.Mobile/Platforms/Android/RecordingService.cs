@@ -17,6 +17,7 @@ public sealed class RecordingService : Service
     private const int NotificationId = 1001;
     private const string ChannelId = "recording";
     private const string AlertChannelId = "alerts";
+    private const string UrgentChannelId = "urgent";
     private const string TextExtra = "text";
     private const string RecordingExtra = "recording";
     private const string StopAction = "dev.transcriber.app.STOP";
@@ -49,21 +50,25 @@ public sealed class RecordingService : Service
         context.StopService(new Intent(context, typeof(RecordingService)));
     }
 
-    /// <summary>A separate, audible notification for things that need the user: naming speakers, a finished note.</summary>
-    public static void Alert(int id, string title, string text)
+    /// <summary>
+    /// A separate, audible notification for things that need the user: naming speakers, a finished note.
+    /// <paramref name="urgent"/> ones (the mic has gone quiet mid-recording) also pop up over whatever is on
+    /// screen, because they're only useful if they're seen straight away.
+    /// </summary>
+    public static void Alert(int id, string title, string text, bool urgent = false)
     {
         var context = Platform.AppContext;
         var manager = (NotificationManager)context.GetSystemService(NotificationService)!;
         EnsureChannels(manager);
-        var notification = new Notification.Builder(context, AlertChannelId)
+        var builder = new Notification.Builder(context, urgent ? UrgentChannelId : AlertChannelId)
             .SetContentTitle(title)!
             .SetContentText(text)!
             .SetStyle(new Notification.BigTextStyle().BigText(text))!
             .SetSmallIcon(global::Android.Resource.Drawable.PresenceAudioOnline)!
             .SetAutoCancel(true)!
-            .SetContentIntent(OpenApp(context))!
-            .Build()!;
-        manager.Notify(id, notification);
+            .SetContentIntent(OpenApp(context))!;
+        if (urgent) builder.SetCategory(Notification.CategoryError);
+        manager.Notify(id, builder.Build()!);
     }
 
     public static void CancelAlert(int id)
@@ -171,6 +176,13 @@ public sealed class RecordingService : Service
             manager.CreateNotificationChannel(new NotificationChannel(AlertChannelId, "Needs you", NotificationImportance.Default)
             {
                 Description = "Naming speakers and finished transcripts",
+            });
+        }
+        if (manager.GetNotificationChannel(UrgentChannelId) is null)
+        {
+            manager.CreateNotificationChannel(new NotificationChannel(UrgentChannelId, "Recording problems", NotificationImportance.High)
+            {
+                Description = "When the microphone stops picking up anything while recording",
             });
         }
     }

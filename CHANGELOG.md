@@ -10,6 +10,10 @@ its release and uses them as the GitHub release notes.
 
 ### Android
 
+- **No sound warning.** If the microphone sends nothing at all for 15 seconds while you're recording,
+  which can happen when a USB or Bluetooth mic connects but passes no sound, a notification sounds (even
+  with the screen off) and the app shows "No sound from" the mic, so you can fix it in time. It clears
+  when sound comes back, and recording carries on either way. A quiet room doesn't set it off.
 - A title that Windows can't use as a file name, like "CON" or "NUL", gets a "_" added to the note's
   file name, so the note still opens when the vault is synced to a PC.
 
