@@ -10,6 +10,8 @@ its release and uses them as the GitHub release notes.
 
 ### Android
 
+## Android 0.3.7 - 2026-12-21
+
 - **No sound warning.** If the microphone sends nothing at all for 15 seconds while you're recording,
   which can happen when a USB or Bluetooth mic connects but passes no sound, a notification sounds (even
   with the screen off) and the app shows "No sound from" the mic, so you can fix it in time. It clears
